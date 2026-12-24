@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-24
+
 - Security: keep page contents out of the `--debug` output; on Windows it contained the result page, tokens included, encoded as base64
 - Security: web pages can no longer read the clipboard without asking; pasting and the Copy buttons work as before
 - Security: update dependencies, fixing RUSTSEC-2026-0538, -0592, -0594, -0649, -0650, -0659 and -0717
