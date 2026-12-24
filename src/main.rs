@@ -6,7 +6,7 @@
 use std::thread;
 
 use log::LevelFilter;
-use oauth2::url::{Position, Url};
+use oauth2::url::Url;
 use simple_logger::SimpleLogger;
 
 use muda::{Menu, PredefinedMenuItem, Submenu};
@@ -341,9 +341,21 @@ fn handle_navigation(event_proxy: &EventLoopProxy<UserEvent>, uri: String) -> bo
         return false;
     }
 
-    // Everything past the path is redacted: it carries the CSRF state.
-    log::debug!("Navigating to {} ...", &url[..Position::AfterPath]);
+    log::debug!("Navigating to {} ...", loggable(&url));
     true
+}
+
+/// The part of a URL that is safe to write to the debug log.
+///
+/// Query and fragment carry the CSRF state. Only `https:` URLs keep their path:
+/// `data:` URLs hold a whole document there, and on Windows WebView2 reports
+/// `load_html` as a navigation to `data:text/html;…;base64,<page>` — which, for
+/// the result page, contains the tokens.
+fn loggable(url: &Url) -> String {
+    match url.host_str() {
+        Some(host) if url.scheme() == "https" => format!("https://{host}{}", url.path()),
+        _ => format!("{}:<redacted>", url.scheme()),
+    }
 }
 
 /// Schemes the login flow (Tesla's pages and the embedded captchas) needs.
@@ -380,6 +392,22 @@ fn spawn_token_exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_log_never_contains_document_contents() {
+        let log = |uri: &str| loggable(&Url::parse(uri).unwrap());
+
+        // What WebView2 reports for `load_html` on Windows.
+        let page = "data:text/html;charset=utf-8;base64,PHRleHRhcmVhPnNlY3JldDwvdGV4dGFyZWE+";
+        assert_eq!(log(page), "data:<redacted>");
+        assert_eq!(log("about:blank"), "about:<redacted>");
+        assert_eq!(log("blob:https://auth.tesla.com/1234"), "blob:<redacted>");
+
+        assert_eq!(
+            log("https://user:pw@auth.tesla.com/oauth2/v3/authorize?state=abc#frag"),
+            "https://auth.tesla.com/oauth2/v3/authorize"
+        );
+    }
 
     #[test]
     fn allows_only_the_schemes_the_login_flow_needs() {
