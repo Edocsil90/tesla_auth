@@ -293,7 +293,10 @@ fn build_webview(
     // this machine can reopen the app and land in an already signed-in session.
     let builder = WebViewBuilder::new()
         .with_navigation_handler(navigation_handler)
-        .with_clipboard(true)
+        // Off, because it would let every page of the login flow read the
+        // clipboard without asking — a password manager may just have put a
+        // password there. Ctrl+V and the Copy buttons work without it.
+        .with_clipboard(false)
         .with_incognito(incognito)
         .with_devtools(devtools);
 
