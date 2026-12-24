@@ -122,7 +122,7 @@ fn main() -> anyhow::Result<()> {
 
             Event::UserEvent(UserEvent::Redirect(url)) => {
                 if let Some(client) = auth_client.take() {
-                    spawn_token_exchange(client, event_proxy.clone(), url);
+                    spawn_token_exchange(client, event_proxy.clone(), url, print_tokens);
                 }
                 view::progress()
             }
@@ -372,6 +372,7 @@ fn spawn_token_exchange(
     client: auth::Client,
     event_proxy: EventLoopProxy<UserEvent>,
     callback_url: Url,
+    print_tokens: bool,
 ) {
     thread::spawn(move || {
         let event = match client.authenticate(&callback_url) {
@@ -380,11 +381,15 @@ fn spawn_token_exchange(
             Err(error) => UserEvent::Failure(error),
         };
 
-        // The window may have been closed while the exchange was in flight. The
-        // tokens exist either way, so fall back to stdout rather than lose them.
+        // The window may have been closed while the exchange was in flight. Only
+        // --print allows tokens on the terminal; without it they are dropped, and
+        // running the login again gets new ones.
         if let Err(EventLoopClosed(event)) = event_proxy.send_event(event) {
             match event {
-                UserEvent::Tokens(tokens) => println!("{tokens}"),
+                UserEvent::Tokens(tokens) if print_tokens => println!("{tokens}"),
+                UserEvent::Tokens(_) => {
+                    log::warn!("Window closed before the tokens could be shown; please run again")
+                }
                 UserEvent::Failure(error) => log::error!("{error}"),
                 _ => (),
             }
