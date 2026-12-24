@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Security: keep page contents out of the `--debug` output; on Windows it contained the result page, tokens included, encoded as base64
+- Security: web pages can no longer read the clipboard without asking; pasting and the Copy buttons work as before
+- Security: update dependencies, fixing RUSTSEC-2026-0538, -0592, -0594, -0649, -0650, -0659 and -0717
+- Without `--print`, tokens are never written to the terminal, not even when the window is closed during the token exchange
+- Match the callback URL exactly and add a Content-Security-Policy to the result pages
+- Releases contain all platforms again and carry signed build provenance; published files are no longer replaced
+
 ## [0.16.2] - 2026-11-12
 
 - Windows: no more empty console window when the app is started by double-click; run from a terminal it still prints to that terminal (`--help`, `--version`, `--print`)
