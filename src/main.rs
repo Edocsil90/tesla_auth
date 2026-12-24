@@ -6,7 +6,7 @@
 use std::thread;
 
 use log::LevelFilter;
-use oauth2::url::{Position, Url};
+use oauth2::url::Url;
 use simple_logger::SimpleLogger;
 
 use muda::{Menu, PredefinedMenuItem, Submenu};
@@ -122,7 +122,7 @@ fn main() -> anyhow::Result<()> {
 
             Event::UserEvent(UserEvent::Redirect(url)) => {
                 if let Some(client) = auth_client.take() {
-                    spawn_token_exchange(client, event_proxy.clone(), url);
+                    spawn_token_exchange(client, event_proxy.clone(), url, print_tokens);
                 }
                 view::progress()
             }
@@ -293,7 +293,10 @@ fn build_webview(
     // this machine can reopen the app and land in an already signed-in session.
     let builder = WebViewBuilder::new()
         .with_navigation_handler(navigation_handler)
-        .with_clipboard(true)
+        // Off, because it would let every page of the login flow read the
+        // clipboard without asking — a password manager may just have put a
+        // password there. Ctrl+V and the Copy buttons work without it.
+        .with_clipboard(false)
         .with_incognito(incognito)
         .with_devtools(devtools);
 
@@ -341,9 +344,21 @@ fn handle_navigation(event_proxy: &EventLoopProxy<UserEvent>, uri: String) -> bo
         return false;
     }
 
-    // Everything past the path is redacted: it carries the CSRF state.
-    log::debug!("Navigating to {} ...", &url[..Position::AfterPath]);
+    log::debug!("Navigating to {} ...", loggable(&url));
     true
+}
+
+/// The part of a URL that is safe to write to the debug log.
+///
+/// Query and fragment carry the CSRF state. Only `https:` URLs keep their path:
+/// `data:` URLs hold a whole document there, and on Windows WebView2 reports
+/// `load_html` as a navigation to `data:text/html;…;base64,<page>` — which, for
+/// the result page, contains the tokens.
+fn loggable(url: &Url) -> String {
+    match url.host_str() {
+        Some(host) if url.scheme() == "https" => format!("https://{host}{}", url.path()),
+        _ => format!("{}:<redacted>", url.scheme()),
+    }
 }
 
 /// Schemes the login flow (Tesla's pages and the embedded captchas) needs.
@@ -357,6 +372,7 @@ fn spawn_token_exchange(
     client: auth::Client,
     event_proxy: EventLoopProxy<UserEvent>,
     callback_url: Url,
+    print_tokens: bool,
 ) {
     thread::spawn(move || {
         let event = match client.authenticate(&callback_url) {
@@ -365,11 +381,15 @@ fn spawn_token_exchange(
             Err(error) => UserEvent::Failure(error),
         };
 
-        // The window may have been closed while the exchange was in flight. The
-        // tokens exist either way, so fall back to stdout rather than lose them.
+        // The window may have been closed while the exchange was in flight. Only
+        // --print allows tokens on the terminal; without it they are dropped, and
+        // running the login again gets new ones.
         if let Err(EventLoopClosed(event)) = event_proxy.send_event(event) {
             match event {
-                UserEvent::Tokens(tokens) => println!("{tokens}"),
+                UserEvent::Tokens(tokens) if print_tokens => println!("{tokens}"),
+                UserEvent::Tokens(_) => {
+                    log::warn!("Window closed before the tokens could be shown; please run again")
+                }
                 UserEvent::Failure(error) => log::error!("{error}"),
                 _ => (),
             }
@@ -380,6 +400,22 @@ fn spawn_token_exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_log_never_contains_document_contents() {
+        let log = |uri: &str| loggable(&Url::parse(uri).unwrap());
+
+        // What WebView2 reports for `load_html` on Windows.
+        let page = "data:text/html;charset=utf-8;base64,PHRleHRhcmVhPnNlY3JldDwvdGV4dGFyZWE+";
+        assert_eq!(log(page), "data:<redacted>");
+        assert_eq!(log("about:blank"), "about:<redacted>");
+        assert_eq!(log("blob:https://auth.tesla.com/1234"), "blob:<redacted>");
+
+        assert_eq!(
+            log("https://user:pw@auth.tesla.com/oauth2/v3/authorize?state=abc#frag"),
+            "https://auth.tesla.com/oauth2/v3/authorize"
+        );
+    }
 
     #[test]
     fn allows_only_the_schemes_the_login_flow_needs() {

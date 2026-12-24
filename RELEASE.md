@@ -4,12 +4,16 @@
 2. Bump the version in `Cargo.toml`
 3. Run `cargo check` to update `Cargo.lock`
 4. Commit: `git commit -am "Release v0.X.0"`
-5. Tag: `git tag v0.X.0`
-6. Push: `git push && git push --tags`
+5. Push the commit and wait for CI, Build Windows included: `git push`
+6. Tag and push the tag: `git tag v0.X.0 && git push origin v0.X.0`
 
 Pushing the tag triggers the [release workflow](.github/workflows/release.yml),
 which uses [cargo-dist](https://opensource.axo.dev/cargo-dist/) to build
-binaries for all targets and create a GitHub Release.
+binaries for all targets, sign their provenance and create a GitHub Release.
+Never replace the files of a published release; publish a new version instead.
+
+Anyone can check a download with
+`gh attestation verify <file> --repo Edocsil90/tesla_auth`.
 
 ## Upgrading dist
 
@@ -17,10 +21,12 @@ binaries for all targets and create a GitHub Release.
 be bumped by editing either file — `dist plan` fails any PR that does. Let dist
 do it:
 
-```sh
-dist selfupdate --version X.Y.Z --yes  # updates the pin and regenerates release.yml
-dist plan                              # sanity check
-```
+1. Install dist X.Y.Z locally and run `dist init --yes`: it sets the pin to the
+   running version and regenerates `release.yml`.
+2. Run `dist plan` as a sanity check.
+
+To move an action to a newer commit, change it under
+`[dist.github-action-commits]` in `dist-workspace.toml` and run `dist generate`.
 
 A [scheduled workflow](.github/workflows/cargo-dist-update.yml) opens an issue
 when a new release is available.

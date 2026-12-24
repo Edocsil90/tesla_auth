@@ -1,4 +1,4 @@
-# tesla_auth — versão revista (0.16.0)
+# tesla_auth — versão revista
 
 Gera os tokens da API da Tesla (access token e **refresh token**) através do login oficial da Tesla, numa janela no teu computador. O refresh token é o que se cola na integração **Tesla Custom Integration (alandtse/tesla)** do Home Assistant.
 

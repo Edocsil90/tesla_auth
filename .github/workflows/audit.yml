@@ -1,0 +1,27 @@
+name: Security audit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # New advisories appear without any commit here.
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo install cargo-audit --locked
+      # Fails on vulnerabilities; unmaintained/unsound crates are reported as
+      # warnings (the GTK3 stack behind tao/wry on Linux has a few).
+      - run: cargo audit

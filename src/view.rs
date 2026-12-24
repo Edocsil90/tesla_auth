@@ -5,6 +5,11 @@
 
 use crate::auth::Tokens;
 
+/// The result pages load nothing from anywhere, so nothing on them may reach
+/// the network: a second line of defence behind [`escape`].
+const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+     script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
 const STYLESHEET: &str = "\
 :root {
   color-scheme: light dark;
@@ -138,6 +143,7 @@ fn page(body: &str) -> String {
          <html lang=\"en\">\
          <head>\
          <meta charset=\"utf-8\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{CONTENT_SECURITY_POLICY}\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>Tesla Auth</title>\
          <style>{STYLESHEET}</style>\

@@ -52,7 +52,7 @@ WebKit is native on macOS so no additional dependencies are required.
 
 ### Windows
 
-WebView2 provided by Microsoft Edge Chromium is used. So Windows 7, 8, 10 and 11 are supported.
+WebView2 provided by Microsoft Edge Chromium is used. Windows 10 and 11 are supported.
 
 ### Linux
 

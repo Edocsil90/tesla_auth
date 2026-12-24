@@ -31,7 +31,15 @@ const SCOPES: &[&str] = &["openid", "email", "offline_access"];
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn is_redirect_url(url: &Url) -> bool {
-    url.as_str().starts_with(REDIRECT_URL)
+    // Compared by component: a prefix match would also accept
+    // `tesla://auth/callback-anything`.
+    let Ok(expected) = Url::parse(REDIRECT_URL) else {
+        return false;
+    };
+
+    url.scheme() == expected.scheme()
+        && url.host_str() == expected.host_str()
+        && url.path().trim_end_matches('/') == expected.path()
 }
 
 #[derive(Debug)]
@@ -195,5 +203,33 @@ where
             refresh_token,
             expires_in,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_only_the_registered_callback() {
+        let is_redirect = |uri: &str| is_redirect_url(&Url::parse(uri).unwrap());
+
+        assert!(is_redirect("tesla://auth/callback?code=a&state=b&issuer=c"));
+        assert!(is_redirect("tesla://auth/callback/?code=a"));
+
+        assert!(!is_redirect("tesla://auth/callback-other?code=a"));
+        assert!(!is_redirect("tesla://auth.example.com/callback?code=a"));
+        assert!(!is_redirect("https://auth.tesla.com/callback?code=a"));
+    }
+
+    #[test]
+    fn rejects_a_callback_with_a_foreign_state() {
+        let client = Client::new();
+        let url = Url::parse(&format!(
+            "{REDIRECT_URL}?code=a&state=forged&issuer=https%3A%2F%2Fauth.tesla.com%2Foauth2%2Fv3"
+        ))
+        .unwrap();
+        let error = client.authenticate(&url).unwrap_err();
+        assert!(error.to_string().contains("CSRF state"));
     }
 }
