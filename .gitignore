@@ -1,1 +1,6 @@
 /target
+
+# Debug output and local settings can contain tokens
+*.log
+.env
+.env.*
