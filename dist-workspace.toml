@@ -32,8 +32,13 @@ include = ["LEIA-ME-PT.md"]
 "webkit2gtk-4.1" = '*'
 libxdo-dev = '*'
 
+# Both Mac targets build on Intel machines: GitHub is short of Apple Silicon
+# ones and cancels jobs that wait 15 minutes for one, which blocks the release.
 [dist.github-custom-runners]
-aarch64-apple-darwin = "macos-15"
-x86_64-apple-darwin = "macos-15"
+x86_64-apple-darwin = "macos-15-intel"
 x86_64-pc-windows-msvc = "windows-2022"
 x86_64-unknown-linux-gnu = "ubuntu-24.04"
+
+[dist.github-custom-runners.aarch64-apple-darwin]
+runner = "macos-15-intel"
+host = "x86_64-apple-darwin"
