@@ -5,8 +5,6 @@
 
 Securely generate API tokens for third-party access to your Tesla.
 
-> Fork of [adriankumpf/tesla_auth](https://github.com/adriankumpf/tesla_auth) with security updates and privacy hardening — see [CHANGELOG](CHANGELOG.md) and [LEIA-ME-PT.md](LEIA-ME-PT.md).
-
 Supports MFA and Captcha through Tesla's native login flow.
 
 ## Download
@@ -129,5 +127,4 @@ cargo install --path . --locked
 ```
 
 ## License
-
-MIT
+> Fork of [adriankumpf/tesla_auth](https://github.com/adriankumpf/tesla_auth) with security updates and privacy hardening — see [CHANGELOG](CHANGELOG.md) and [LEIA-ME-PT.md](LEIA-ME-PT.md).
