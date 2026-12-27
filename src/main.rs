@@ -19,11 +19,13 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopClosed, EventLoopProxy},
     window::{Window, WindowBuilder},
 };
-use wry::{PermissionKind, PermissionResponse, WebView, WebViewBuilder};
+use wry::{PageLoadEvent, PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
 mod auth;
 mod htime;
 mod view;
+
+const APP_NAME: &str = "Tesla Auth";
 
 #[derive(Debug)]
 enum UserEvent {
@@ -32,6 +34,8 @@ enum UserEvent {
     Tokens(auth::Tokens),
     Failure(anyhow::Error),
     LoginCanceled,
+    /// The webview now shows the page at this address.
+    PageShown(String),
 }
 
 #[derive(argh::FromArgs, Debug)]
@@ -81,7 +85,7 @@ fn main() -> anyhow::Result<()> {
     let auth_client = auth::Client::new();
 
     let window = WindowBuilder::new()
-        .with_title("Tesla Auth")
+        .with_title(APP_NAME)
         .with_window_icon(window_icon())
         .with_resizable(true)
         .build(&event_loop)?;
@@ -91,9 +95,16 @@ fn main() -> anyhow::Result<()> {
     let _menu_bar = build_menu_bar(&window)?;
 
     let nav_proxy = event_loop.create_proxy();
-    let webview = build_webview(&window, args.debug, !args.keep_session, move |uri| {
-        handle_navigation(&nav_proxy, uri)
-    })?;
+    let page_proxy = event_loop.create_proxy();
+    let webview = build_webview(
+        &window,
+        args.debug,
+        !args.keep_session,
+        move |uri| handle_navigation(&nav_proxy, uri),
+        move |uri| {
+            let _ = page_proxy.send_event(UserEvent::PageShown(uri));
+        },
+    )?;
 
     // Must happen before the first navigation, otherwise the stale session
     // cookies we are supposed to drop are sent along with it.
@@ -142,6 +153,11 @@ fn main() -> anyhow::Result<()> {
             Event::UserEvent(UserEvent::LoginCanceled) => {
                 log::warn!("Login canceled");
                 *control_flow = ControlFlow::Exit;
+                return;
+            }
+
+            Event::UserEvent(UserEvent::PageShown(uri)) => {
+                window.set_title(&window_title(&uri));
                 return;
             }
 
@@ -288,11 +304,20 @@ fn build_webview(
     devtools: bool,
     incognito: bool,
     navigation_handler: impl Fn(String) -> bool + 'static,
+    page_shown_handler: impl Fn(String) + 'static,
 ) -> anyhow::Result<WebView> {
     // Incognito keeps Tesla's session cookies off the disk: nobody who later uses
     // this machine can reopen the app and land in an already signed-in session.
     let builder = WebViewBuilder::new()
         .with_navigation_handler(navigation_handler)
+        // `Started` means committed on every platform: the page has replaced the
+        // previous one. A navigation that is merely pending is not reported, so
+        // a page cannot borrow the name of one it is about to load.
+        .with_on_page_load_handler(move |event, uri| {
+            if matches!(event, PageLoadEvent::Started) {
+                page_shown_handler(uri);
+            }
+        })
         // Off, because it would let every page of the login flow read the
         // clipboard without asking — a password manager may just have put a
         // password there. Ctrl+V and the Copy buttons work without it.
@@ -374,6 +399,27 @@ fn loggable(url: &Url) -> String {
     }
 }
 
+/// The window has no address bar, so the title says whose page is asking for the
+/// password. The warning comes before the domain: a long title is cut off at the
+/// end, and `auth.tesla.com.example.org` must not end up looking like Tesla's.
+fn window_title(uri: &str) -> String {
+    let url = Url::parse(uri).ok();
+
+    match url.as_ref().and_then(Url::host_str) {
+        Some(host) if is_tesla_host(host) => format!("{host} — {APP_NAME}"),
+        Some(host) => format!("⚠ Not a Tesla page: {host} — {APP_NAME}"),
+        // Our own pages.
+        None => APP_NAME.to_string(),
+    }
+}
+
+fn is_tesla_host(host: &str) -> bool {
+    ["tesla.com", "tesla.cn"].iter().any(|domain| {
+        host.strip_suffix(domain)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    })
+}
+
 /// Schemes the login flow (Tesla's pages and the embedded captchas) needs.
 fn is_allowed_scheme(url: &Url) -> bool {
     matches!(url.scheme(), "https" | "about" | "data" | "blob")
@@ -423,6 +469,39 @@ mod tests {
             permission_policy(PermissionKind::Autoplay),
             PermissionResponse::Default
         );
+    }
+
+    #[test]
+    fn title_names_the_page_that_is_shown() {
+        assert_eq!(
+            window_title("https://auth.tesla.com/oauth2/v3/authorize?state=abc"),
+            "auth.tesla.com — Tesla Auth"
+        );
+        assert_eq!(
+            window_title("https://auth.tesla.cn/oauth2/v3/authorize"),
+            "auth.tesla.cn — Tesla Auth"
+        );
+        assert_eq!(window_title("about:blank"), "Tesla Auth");
+        assert_eq!(window_title("data:text/html;base64,c2VjcmV0"), "Tesla Auth");
+        assert_eq!(window_title(""), "Tesla Auth");
+    }
+
+    #[test]
+    fn title_flags_lookalikes() {
+        for uri in [
+            "https://example.com/",
+            "https://auth.tesla.com.example.com/",
+            "https://auth-tesla.com/",
+            "https://faketesla.com/",
+            "https://auth.tesla.com@example.com/",
+            // Cyrillic "е"
+            "https://auth.t\u{435}sla.com/",
+        ] {
+            assert!(
+                window_title(uri).starts_with("⚠ Not a Tesla page: "),
+                "{uri}"
+            );
+        }
     }
 
     #[test]

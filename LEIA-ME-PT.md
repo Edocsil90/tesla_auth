@@ -11,6 +11,8 @@ Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescen
 | Tokens já não são escritos no terminal | Evita que fiquem no histórico da consola ou em logs. `--print` volta a escrevê-los |
 | Só navega para `https:` (e `about:`/`data:`/`blob:`) | Bloqueia `http:`, `file:`, `javascript:` e esquemas que abrem outras apps |
 | Botões **Copy** na página dos tokens | Copiar sem ter de selecionar à mão |
+| Tokens escondidos até carregares em **Show** | Não ficam à vista num ecrã partilhado ou numa captura. **Copy** funciona sem os mostrar |
+| Domínio no título da janela | Confirma que estás em `auth.tesla.com` antes de escreveres a palavra-passe |
 | Auditoria de segurança automática no CI | Avisa se aparecer uma vulnerabilidade nova nas dependências |
 
 ## Como usar (Windows)

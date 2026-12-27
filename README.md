@@ -40,7 +40,7 @@ Options:
 
 1. Run the `tesla_auth` executable (either by double-clicking it or directly in a terminal)
 2. Enter your Tesla account credentials (and MFA code if necessary)
-3. You'll get a final window where you can copy the access token and refresh token with the **Copy** buttons
+3. You'll get a final window where you can copy the access token and refresh token with the **Copy** buttons. The tokens stay hidden until you click **Show**
 
 ## Platform-specific dependencies
 

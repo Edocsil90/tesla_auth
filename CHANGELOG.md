@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show the domain of the current page in the window title, with a warning when it is not Tesla's
+- Hide the tokens until **Show** is clicked; **Copy** works without showing them
+
 ## [0.16.4] - 2026-12-27
 
 - Security: block downloads started by the pages of the login flow, which were saved without asking (from upstream)
