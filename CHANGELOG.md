@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Security: block downloads started by the pages of the login flow, which were saved without asking (from upstream)
+- Security: deny the pages of the login flow access to the camera and microphone, which macOS granted without asking (from upstream)
+
 ## [0.16.3] - 2026-12-24
 
 - Security: keep page contents out of the `--debug` output; on Windows it contained the result page, tokens included, encoded as base64

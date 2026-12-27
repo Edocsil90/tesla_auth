@@ -19,7 +19,7 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopClosed, EventLoopProxy},
     window::{Window, WindowBuilder},
 };
-use wry::{WebView, WebViewBuilder};
+use wry::{PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
 mod auth;
 mod htime;
@@ -297,6 +297,9 @@ fn build_webview(
         // clipboard without asking — a password manager may just have put a
         // password there. Ctrl+V and the Copy buttons work without it.
         .with_clipboard(false)
+        // By default wry saves any file a page offers, without asking.
+        .with_download_started_handler(|_, _| false)
+        .with_permission_handler(permission_policy)
         .with_incognito(incognito)
         .with_devtools(devtools);
 
@@ -313,6 +316,16 @@ fn build_webview(
     };
 
     Ok(webview)
+}
+
+/// Logging in needs neither camera nor microphone, and without a handler wry
+/// grants both on macOS without asking. Everything else keeps the platform
+/// default, as captchas may depend on it.
+fn permission_policy(kind: PermissionKind) -> PermissionResponse {
+    match kind {
+        PermissionKind::Camera | PermissionKind::Microphone => PermissionResponse::Deny,
+        _ => PermissionResponse::Default,
+    }
 }
 
 /// Decides whether the webview may follow a navigation.
@@ -400,6 +413,17 @@ fn spawn_token_exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn denies_only_camera_and_microphone() {
+        for kind in [PermissionKind::Camera, PermissionKind::Microphone] {
+            assert_eq!(permission_policy(kind), PermissionResponse::Deny);
+        }
+        assert_eq!(
+            permission_policy(PermissionKind::Autoplay),
+            PermissionResponse::Default
+        );
+    }
 
     #[test]
     fn debug_log_never_contains_document_contents() {
