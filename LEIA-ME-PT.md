@@ -1,6 +1,6 @@
 # tesla_auth — versão revista
 
-Gera os tokens da API da Tesla (access token e **refresh token**) através do login oficial da Tesla, numa janela no teu computador. O refresh token é o que se cola na integração **Tesla Custom Integration (alandtse/tesla)** do Home Assistant.
+Gera os tokens da API da Tesla (access token e **refresh token**) através do login oficial da Tesla, numa janela no teu computador. O refresh token é o que se cola na integração [**Tesla Fleet Custom**](https://github.com/Edocsil90/tesla_fleet_custom) do Home Assistant.
 
 Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescenta:
 
@@ -23,7 +23,7 @@ Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescen
 2. Executa `tesla_auth.exe` com duplo clique (no Windows 10/11 o WebView2 já vem instalado).
 3. Faz login na página da Tesla (com o código de verificação, se tiveres).
 4. Carrega em **Copiar** ao lado de **Refresh Token**.
-5. No Home Assistant: Definições → Dispositivos e serviços → Adicionar integração → **Tesla Custom Integration** → cola o refresh token.
+5. No Home Assistant: Definições → Dispositivos e serviços → Adicionar integração → **Tesla Fleet Custom** → **tesla_auth (recomendado)** → cola o refresh token.
 
 ## Cuidados
 
