@@ -7,6 +7,11 @@
 5. Push the commit and wait for CI, Build Windows included: `git push`
 6. Tag and push the tag: `git tag v0.X.0 && git push origin v0.X.0`
 
+   Or create the tag on GitHub: **Releases → Draft a new release**, new tag
+   `v0.X.0` on `main`, then publish without attaching files. The
+   [manual release workflow](.github/workflows/manual-release.yml) removes that
+   empty release again, and the real one appears when the builds are done.
+
 Pushing the tag triggers the [release workflow](.github/workflows/release.yml),
 which uses [cargo-dist](https://opensource.axo.dev/cargo-dist/) to build
 binaries for all targets, sign their provenance and create a GitHub Release.
