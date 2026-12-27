@@ -32,6 +32,31 @@ jobs:
         shell: pwsh
         run: ./target/release/tesla_auth.exe --version
 
+      # Opens the real window, closes it and looks for files left on the disk.
+      - name: Private session leaves nothing behind
+        shell: pwsh
+        run: |
+          # The window must open, but there is no reason to contact Tesla.
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 auth.tesla.com"
+
+          $private = Join-Path ([IO.Path]::GetTempPath()) 'tesla_auth-private-*'
+          $app = Start-Process ./target/release/tesla_auth.exe -PassThru
+          foreach ($i in 1..60) {
+            if (Test-Path "$private/data/EBWebView/Local State") { break }
+            Start-Sleep 1
+          }
+          if (-not (Test-Path "$private/data/EBWebView")) { throw 'WebView2 did not use the private folder' }
+          Start-Sleep 5
+
+          $app.Refresh()
+          "Window title: $($app.MainWindowTitle)"
+          if (-not $app.CloseMainWindow()) { throw 'The window could not be closed' }
+          if (-not $app.WaitForExit(20000)) { throw 'The app did not exit' }
+
+          if (Test-Path $private) { Get-ChildItem $private -Recurse | Select-Object -First 20 FullName; throw 'Private folder left behind' }
+          if (Test-Path ./target/release/*.WebView2) { throw 'Folder left next to the executable' }
+          'Nothing left behind'
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tesla_auth-windows

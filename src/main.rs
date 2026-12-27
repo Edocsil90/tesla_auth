@@ -21,8 +21,14 @@ use tao::{
 };
 use wry::{PageLoadEvent, PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
+use i18n::{MenuTexts, Texts};
+
 mod auth;
 mod htime;
+mod i18n;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod profile;
 mod view;
 
 const APP_NAME: &str = "Tesla Auth";
@@ -59,6 +65,10 @@ struct Args {
     #[argh(switch, short = 'p')]
     print: bool,
 
+    /// language of the window, en or pt; by default that of the system
+    #[argh(option, short = 'l')]
+    lang: Option<i18n::Language>,
+
     /// print the version and exit
     #[argh(switch, short = 'v')]
     version: bool,
@@ -80,6 +90,8 @@ fn main() -> anyhow::Result<()> {
 
     init_logger(args.debug)?;
 
+    let texts = args.lang.unwrap_or_else(i18n::Language::of_system).texts();
+
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
 
     let auth_client = auth::Client::new();
@@ -92,11 +104,33 @@ fn main() -> anyhow::Result<()> {
 
     // Kept alive for as long as the window: dropping it would tear down the
     // native menus it installed.
-    let _menu_bar = build_menu_bar(&window)?;
+    let _menu_bar = build_menu_bar(&window, &texts.menu)?;
+
+    // Only WebView2 writes to disk in a private session. If the folder cannot be
+    // created it falls back to its default one.
+    #[cfg(windows)]
+    let mut private_profile = if args.keep_session {
+        None
+    } else {
+        profile::PrivateProfile::new()
+            .inspect_err(|e| log::warn!("Failed to create a private browser folder: {e}"))
+            .ok()
+    };
+    #[cfg(windows)]
+    let mut web_context = wry::WebContext::new(
+        private_profile
+            .as_ref()
+            .map(profile::PrivateProfile::data_directory),
+    );
+    #[cfg(windows)]
+    let builder = WebViewBuilder::new_with_web_context(&mut web_context);
+    #[cfg(not(windows))]
+    let builder = WebViewBuilder::new();
 
     let nav_proxy = event_loop.create_proxy();
     let page_proxy = event_loop.create_proxy();
     let webview = build_webview(
+        builder,
         &window,
         args.debug,
         !args.keep_session,
@@ -113,6 +147,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     webview.load_url(auth_client.authorize_url().as_str())?;
+
+    // Dropped when the app closes, which makes the browser let go of its files.
+    let mut webview = Some(webview);
 
     // Taken by the first callback: `authenticate` consumes the client.
     let mut auth_client = Some(auth_client);
@@ -135,19 +172,19 @@ fn main() -> anyhow::Result<()> {
                 if let Some(client) = auth_client.take() {
                     spawn_token_exchange(client, event_proxy.clone(), url, print_tokens);
                 }
-                view::progress()
+                view::progress(texts)
             }
 
             Event::UserEvent(UserEvent::Tokens(tokens)) => {
                 if print_tokens {
                     println!("{tokens}");
                 }
-                view::tokens(&tokens)
+                view::tokens(texts, &tokens)
             }
 
             Event::UserEvent(UserEvent::Failure(error)) => {
                 log::error!("{error}");
-                view::error(&error)
+                view::error(texts, &error)
             }
 
             Event::UserEvent(UserEvent::LoginCanceled) => {
@@ -156,15 +193,27 @@ fn main() -> anyhow::Result<()> {
                 return;
             }
 
+            Event::LoopDestroyed => {
+                window.set_visible(false);
+                webview.take();
+                #[cfg(windows)]
+                if let Some(profile) = private_profile.take() {
+                    profile.remove();
+                }
+                return;
+            }
+
             Event::UserEvent(UserEvent::PageShown(uri)) => {
-                window.set_title(&window_title(&uri));
+                window.set_title(&window_title(texts, &uri));
                 return;
             }
 
             _ => return,
         };
 
-        if let Err(e) = webview.load_html(&page) {
+        if let Some(webview) = &webview
+            && let Err(e) = webview.load_html(&page)
+        {
             log::error!("Failed to render page: {e}");
         }
     });
@@ -231,7 +280,7 @@ fn init_logger(debug: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
+fn build_menu_bar(window: &Window, texts: &MenuTexts) -> anyhow::Result<Menu> {
     let menu_bar = Menu::new();
 
     #[cfg(target_os = "macos")]
@@ -239,39 +288,47 @@ fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
         "App",
         true,
         &[
-            &PredefinedMenuItem::about(None, None),
+            &PredefinedMenuItem::about(texts.about, None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(None),
-            &PredefinedMenuItem::hide_others(None),
-            &PredefinedMenuItem::show_all(None),
+            &PredefinedMenuItem::hide(texts.hide),
+            &PredefinedMenuItem::hide_others(texts.hide_others),
+            &PredefinedMenuItem::show_all(texts.show_all),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::quit(None),
+            &PredefinedMenuItem::quit(texts.quit),
         ],
     )?;
 
     let edit_menu = Submenu::with_items(
-        "&Edit",
+        texts.edit,
         true,
         &[
             #[cfg(target_os = "macos")]
-            &PredefinedMenuItem::undo(None),
+            &PredefinedMenuItem::undo(texts.undo),
             #[cfg(target_os = "macos")]
-            &PredefinedMenuItem::redo(None),
+            &PredefinedMenuItem::redo(texts.redo),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::cut(None),
-            &PredefinedMenuItem::copy(None),
-            &PredefinedMenuItem::paste(None),
-            &PredefinedMenuItem::select_all(None),
+            &PredefinedMenuItem::cut(texts.cut),
+            &PredefinedMenuItem::copy(texts.copy),
+            &PredefinedMenuItem::paste(texts.paste),
+            &PredefinedMenuItem::select_all(texts.select_all),
         ],
     )?;
 
     // The predicates mirror muda's platform support: `fullscreen` exists on
     // macOS only, `minimize` everywhere but the GTK backend.
     #[cfg(target_os = "macos")]
-    let view_menu = Submenu::with_items("&View", true, &[&PredefinedMenuItem::fullscreen(None)])?;
+    let view_menu = Submenu::with_items(
+        texts.view,
+        true,
+        &[&PredefinedMenuItem::fullscreen(texts.fullscreen)],
+    )?;
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
-    let window_menu = Submenu::with_items("&Window", true, &[&PredefinedMenuItem::minimize(None)])?;
+    let window_menu = Submenu::with_items(
+        texts.window,
+        true,
+        &[&PredefinedMenuItem::minimize(texts.minimize)],
+    )?;
 
     menu_bar.append_items(&[
         #[cfg(target_os = "macos")]
@@ -300,6 +357,7 @@ fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
 }
 
 fn build_webview(
+    builder: WebViewBuilder,
     window: &Window,
     devtools: bool,
     incognito: bool,
@@ -308,7 +366,7 @@ fn build_webview(
 ) -> anyhow::Result<WebView> {
     // Incognito keeps Tesla's session cookies off the disk: nobody who later uses
     // this machine can reopen the app and land in an already signed-in session.
-    let builder = WebViewBuilder::new()
+    let builder = builder
         .with_navigation_handler(navigation_handler)
         // `Started` means committed on every platform: the page has replaced the
         // previous one. A navigation that is merely pending is not reported, so
@@ -402,12 +460,12 @@ fn loggable(url: &Url) -> String {
 /// The window has no address bar, so the title says whose page is asking for the
 /// password. The warning comes before the domain: a long title is cut off at the
 /// end, and `auth.tesla.com.example.org` must not end up looking like Tesla's.
-fn window_title(uri: &str) -> String {
+fn window_title(texts: &Texts, uri: &str) -> String {
     let url = Url::parse(uri).ok();
 
     match url.as_ref().and_then(Url::host_str) {
         Some(host) if is_tesla_host(host) => format!("{host} — {APP_NAME}"),
-        Some(host) => format!("⚠ Not a Tesla page: {host} — {APP_NAME}"),
+        Some(host) => format!("⚠ {}: {host} — {APP_NAME}", texts.not_tesla),
         // Our own pages.
         None => APP_NAME.to_string(),
     }
@@ -474,16 +532,22 @@ mod tests {
     #[test]
     fn title_names_the_page_that_is_shown() {
         assert_eq!(
-            window_title("https://auth.tesla.com/oauth2/v3/authorize?state=abc"),
+            window_title(
+                &i18n::ENGLISH,
+                "https://auth.tesla.com/oauth2/v3/authorize?state=abc"
+            ),
             "auth.tesla.com — Tesla Auth"
         );
         assert_eq!(
-            window_title("https://auth.tesla.cn/oauth2/v3/authorize"),
+            window_title(&i18n::ENGLISH, "https://auth.tesla.cn/oauth2/v3/authorize"),
             "auth.tesla.cn — Tesla Auth"
         );
-        assert_eq!(window_title("about:blank"), "Tesla Auth");
-        assert_eq!(window_title("data:text/html;base64,c2VjcmV0"), "Tesla Auth");
-        assert_eq!(window_title(""), "Tesla Auth");
+        assert_eq!(window_title(&i18n::ENGLISH, "about:blank"), "Tesla Auth");
+        assert_eq!(
+            window_title(&i18n::ENGLISH, "data:text/html;base64,c2VjcmV0"),
+            "Tesla Auth"
+        );
+        assert_eq!(window_title(&i18n::ENGLISH, ""), "Tesla Auth");
     }
 
     #[test]
@@ -498,10 +562,18 @@ mod tests {
             "https://auth.t\u{435}sla.com/",
         ] {
             assert!(
-                window_title(uri).starts_with("⚠ Not a Tesla page: "),
+                window_title(&i18n::ENGLISH, uri).starts_with("⚠ Not a Tesla page: "),
                 "{uri}"
             );
         }
+    }
+
+    #[test]
+    fn title_follows_the_language() {
+        assert_eq!(
+            window_title(&i18n::PORTUGUESE, "https://example.com/"),
+            "⚠ Esta página não é da Tesla: example.com — Tesla Auth"
+        );
     }
 
     #[test]

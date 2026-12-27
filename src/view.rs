@@ -4,6 +4,7 @@
 //! nothing here has to coexist with — or work around — Tesla's own markup.
 
 use crate::auth::Tokens;
+use crate::i18n::Texts;
 
 /// The result pages load nothing from anywhere, so nothing on them may reach
 /// the network: a second line of defence behind [`escape`].
@@ -89,10 +90,13 @@ textarea.masked { height: 4em; overflow: hidden; resize: none; -webkit-text-secu
 ";
 
 /// Shown while the authorization code is being exchanged.
-pub fn progress() -> String {
+pub fn progress(texts: &Texts) -> String {
     page(
-        "<h1>Generating Tokens …</h1>\
-         <p class=\"muted\">Exchanging the authorization code with Tesla.</p>",
+        texts,
+        &format!(
+            "<h1>{}</h1><p class=\"muted\">{}</p>",
+            texts.generating, texts.exchanging
+        ),
     )
 }
 
@@ -103,10 +107,12 @@ pub fn progress() -> String {
 /// Copying a masked field may yield the dots instead of the text, so the mask is
 /// off while copying. Nothing is painted in between. If copying fails the token
 /// stays visible, for the user to copy it by hand.
+///
+/// Expects the button texts in `TEXT`.
 const SCRIPT: &str = "\
 function setMasked(id, masked) {
   document.getElementById(id).classList.toggle('masked', masked);
-  document.getElementById(id + '-toggle').textContent = masked ? 'Show' : 'Hide';
+  document.getElementById(id + '-toggle').textContent = masked ? TEXT.show : TEXT.hide;
 }
 function toggleToken(id) {
   setMasked(id, !document.getElementById(id).classList.contains('masked'));
@@ -126,52 +132,73 @@ function copyToken(id, button) {
     field.setSelectionRange(0, 0);
     setMasked(id, masked);
   }
-  button.textContent = copied ? 'Copied \u{2713}' : 'Press Ctrl+C';
-  setTimeout(function () { button.textContent = 'Copy'; }, 2000);
+  button.textContent = copied ? TEXT.copied : TEXT.pressCtrlC;
+  setTimeout(function () { button.textContent = TEXT.copy; }, 2000);
 }
 ";
 
-pub fn tokens(tokens: &Tokens) -> String {
-    page(&format!(
-        "<h1>Tesla API Tokens</h1>\
-         {access}\
-         {refresh}\
-         <p class=\"success\">Valid for {expires_in}</p>\
-         <p class=\"muted\">Treat the refresh token like a password: anyone holding it can use \
-         your Tesla account. Changing your Tesla password revokes it.</p>\
-         <script>{SCRIPT}</script>",
-        access = token_field("access", "Access Token", tokens.access.secret()),
-        refresh = token_field("refresh", "Refresh Token", tokens.refresh.secret()),
-        expires_in = escape(&tokens.expires_in.to_string()),
-    ))
+pub fn tokens(texts: &Texts, tokens: &Tokens) -> String {
+    let Texts {
+        show,
+        hide,
+        copy,
+        copied,
+        press_ctrl_c,
+        ..
+    } = texts;
+
+    page(
+        texts,
+        &format!(
+            "<h1>{title}</h1>\
+             {access}\
+             {refresh}\
+             <p class=\"success\">{valid_for} {expires_in}</p>\
+             <p class=\"muted\">{warning}</p>\
+             <script>var TEXT = {{ show: '{show}', hide: '{hide}', copy: '{copy}', \
+             copied: '{copied}', pressCtrlC: '{press_ctrl_c}' }};\n{SCRIPT}</script>",
+            title = texts.tokens,
+            access = token_field(texts, "access", "Access Token", tokens.access.secret()),
+            refresh = token_field(texts, "refresh", "Refresh Token", tokens.refresh.secret()),
+            valid_for = texts.valid_for,
+            expires_in = escape(&tokens.expires_in.in_words(&texts.duration)),
+            warning = texts.warning,
+        ),
+    )
 }
 
 /// Hidden until asked for, so that a shared screen or a screenshot does not give
-/// the token away.
-fn token_field(id: &str, label: &str, token: &str) -> String {
+/// the token away. The labels are not translated: the apps that ask for a token
+/// use the same names.
+fn token_field(texts: &Texts, id: &str, label: &str, token: &str) -> String {
     format!(
         "<div class=\"label\"><h2>{label}</h2><div class=\"buttons\">\
-         <button type=\"button\" id=\"{id}-toggle\" onclick=\"toggleToken('{id}')\">Show</button>\
-         <button type=\"button\" onclick=\"copyToken('{id}', this)\">Copy</button></div></div>\
+         <button type=\"button\" id=\"{id}-toggle\" onclick=\"toggleToken('{id}')\">{show}</button>\
+         <button type=\"button\" onclick=\"copyToken('{id}', this)\">{copy}</button></div></div>\
          <textarea id=\"{id}\" class=\"masked\" aria-label=\"{label}\" readonly \
          onclick=\"selectToken(this)\">{token}</textarea>",
+        show = texts.show,
+        copy = texts.copy,
         token = escape(token),
     )
 }
 
-pub fn error(error: &anyhow::Error) -> String {
-    page(&format!(
-        "<h1>An error occurred</h1>\
-         <p class=\"danger\">{}</p>\
-         <p class=\"muted\">Please restart tesla_auth and try again.</p>",
-        escape(&error.to_string()),
-    ))
+pub fn error(texts: &Texts, error: &anyhow::Error) -> String {
+    page(
+        texts,
+        &format!(
+            "<h1>{}</h1><p class=\"danger\">{}</p><p class=\"muted\">{}</p>",
+            texts.error,
+            escape(&error.to_string()),
+            texts.try_again,
+        ),
+    )
 }
 
-fn page(body: &str) -> String {
+fn page(texts: &Texts, body: &str) -> String {
     format!(
         "<!DOCTYPE html>\
-         <html lang=\"en\">\
+         <html lang=\"{lang}\">\
          <head>\
          <meta charset=\"utf-8\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{CONTENT_SECURITY_POLICY}\">\
@@ -180,7 +207,8 @@ fn page(body: &str) -> String {
          <style>{STYLESHEET}</style>\
          </head>\
          <body><main>{body}</main></body>\
-         </html>"
+         </html>",
+        lang = texts.code,
     )
 }
 
@@ -206,6 +234,31 @@ fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n;
+
+    /// The texts go into the pages as they are.
+    #[test]
+    fn texts_need_no_escaping() {
+        for texts in [&i18n::ENGLISH, &i18n::PORTUGUESE] {
+            for text in [
+                texts.generating,
+                texts.exchanging,
+                texts.tokens,
+                texts.show,
+                texts.hide,
+                texts.copy,
+                texts.copied,
+                texts.press_ctrl_c,
+                texts.valid_for,
+                texts.warning,
+                texts.error,
+                texts.try_again,
+            ] {
+                assert_eq!(escape(text), text);
+                assert!(!text.contains('\\'), "{text}");
+            }
+        }
+    }
 
     #[test]
     fn escapes_html_metacharacters() {

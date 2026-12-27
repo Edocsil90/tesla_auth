@@ -4,6 +4,9 @@
 
 - Show the domain of the current page in the window title, with a warning when it is not Tesla's
 - Hide the tokens until **Show** is clicked; **Copy** works without showing them
+- Request the tokens over HTTP/2: since June 2026 Tesla's Owner API is reported to reject access tokens issued over HTTP/1.1 with `403 forbidden`
+- Portuguese interface, used when the system is in Portuguese; `--lang en` or `--lang pt` chooses the language
+- Windows: private sessions no longer leave a `tesla_auth.exe.WebView2` folder next to the executable; their browser files go to a temporary folder that is deleted on exit. A folder left by an earlier version can be deleted
 
 ## [0.16.4] - 2026-12-27
 
