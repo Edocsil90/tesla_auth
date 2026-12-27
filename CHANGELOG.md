@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-27
+
 - Security: block downloads started by the pages of the login flow, which were saved without asking (from upstream)
 - Security: deny the pages of the login flow access to the camera and microphone, which macOS granted without asking (from upstream)
 

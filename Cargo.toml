@@ -1,6 +1,6 @@
 [package]
 name = "tesla_auth"
-version = "0.16.3"
+version = "0.16.4"
 description = "Tesla token generator"
 homepage = "https://github.com/Edocsil90/tesla_auth"
 repository = "https://github.com/Edocsil90/tesla_auth"
