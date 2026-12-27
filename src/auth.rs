@@ -414,6 +414,38 @@ mod tests {
         assert!(!silent.is_unused());
     }
 
+    /// Since June 2026 Tesla's Owner API is reported to reject access tokens that
+    /// were issued over HTTP/1.1. The first message of the TLS handshake lists
+    /// what the client offers, in plain text.
+    #[test]
+    fn offers_http_2_and_tls_1_3() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}/token", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut header = [0; 5];
+            stream.read_exact(&mut header).unwrap();
+            let mut hello = vec![0; u16::from_be_bytes([header[3], header[4]]).into()];
+            stream.read_exact(&mut hello).unwrap();
+            hello
+        });
+
+        let client = Client::with_endpoints(&url, &url, Duration::from_secs(10));
+        let callback = callback(&client, GLOBAL);
+        assert!(client.authenticate(&callback).is_err());
+
+        let hello = server.join().unwrap();
+        let offers = |bytes: &[u8]| hello.windows(bytes.len()).any(|window| window == bytes);
+        assert!(offers(b"\x02h2"), "HTTP/2");
+        // The supported_versions extension, whose list starts with TLS 1.3.
+        assert!(
+            hello
+                .windows(7)
+                .any(|w| w[..2] == [0x00, 0x2b] && w[5..] == [0x03, 0x04]),
+            "TLS 1.3"
+        );
+    }
+
     #[test]
     fn recognises_a_canceled_login() {
         let url = Url::parse(&format!("{REDIRECT_URL}?error=login_cancelled")).unwrap();
