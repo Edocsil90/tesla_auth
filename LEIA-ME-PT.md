@@ -10,9 +10,11 @@ Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescen
 | Sessão privada por defeito | Os cookies do login Tesla deixam de ficar guardados no disco; quem usar o PC a seguir não abre a app já autenticado. `--keep-session` repõe o comportamento antigo |
 | Tokens já não são escritos no terminal | Evita que fiquem no histórico da consola ou em logs. `--print` volta a escrevê-los |
 | Só navega para `https:` (e `about:`/`data:`/`blob:`) | Bloqueia `http:`, `file:`, `javascript:` e esquemas que abrem outras apps |
-| Botões **Copy** na página dos tokens | Copiar sem ter de selecionar à mão |
-| Tokens escondidos até carregares em **Show** | Não ficam à vista num ecrã partilhado ou numa captura. **Copy** funciona sem os mostrar |
+| Botões **Copiar** na página dos tokens | Copiar sem ter de selecionar à mão |
+| Tokens escondidos até carregares em **Mostrar** | Não ficam à vista num ecrã partilhado ou numa captura. **Copiar** funciona sem os mostrar |
 | Domínio no título da janela | Confirma que estás em `auth.tesla.com` antes de escreveres a palavra-passe |
+| Interface em português | Usa o idioma do sistema. `--lang en` ou `--lang pt` escolhem outro |
+| Nada fica no disco (Windows) | A pasta `tesla_auth.exe.WebView2` deixa de ser criada ao lado do programa. Se tiveres uma de uma versão anterior, podes apagá-la com o programa fechado |
 | Auditoria de segurança automática no CI | Avisa se aparecer uma vulnerabilidade nova nas dependências |
 
 ## Como usar (Windows)
@@ -20,7 +22,7 @@ Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescen
 1. Em **Releases** deste repositório, descarrega `tesla_auth-x86_64-pc-windows-msvc.zip` e extrai.
 2. Executa `tesla_auth.exe` com duplo clique (no Windows 10/11 o WebView2 já vem instalado).
 3. Faz login na página da Tesla (com o código de verificação, se tiveres).
-4. Carrega em **Copy** ao lado de **Refresh Token**.
+4. Carrega em **Copiar** ao lado de **Refresh Token**.
 5. No Home Assistant: Definições → Dispositivos e serviços → Adicionar integração → **Tesla Custom Integration** → cola o refresh token.
 
 ## Cuidados

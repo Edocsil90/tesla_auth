@@ -21,6 +21,7 @@ oauth2 = { version = "5.0.0", features = ["reqwest-blocking"] }
 simple_logger = { version = "5.2.0", default-features = false, features = [
   "stderr",
 ] }
+sys-locale = "0.3.2"
 tao = { version = "0.37.2", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.57.3", features = ["devtools"] }
 

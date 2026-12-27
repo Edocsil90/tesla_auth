@@ -17,7 +17,7 @@ Supports MFA and Captcha through Tesla's native login flow.
 
 ```plain
 ❯ tesla_auth --help
-Usage: tesla_auth [-d] [-c] [-k] [-p] [-v]
+Usage: tesla_auth [-d] [-c] [-k] [-p] [-l <lang>] [-v]
 
 Tesla API tokens generator
 
@@ -32,6 +32,8 @@ Options:
                     window closes
   -p, --print       also print the tokens to the terminal; off by default so
                     they do not end up in terminal scrollback or captured logs
+  -l, --lang        language of the window, en or pt; by default that of the
+                    system
   -v, --version     print the version and exit
   --help, help      display usage information
 ```

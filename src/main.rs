@@ -21,8 +21,11 @@ use tao::{
 };
 use wry::{PageLoadEvent, PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
+use i18n::{MenuTexts, Texts};
+
 mod auth;
 mod htime;
+mod i18n;
 #[cfg(any(windows, test))]
 #[cfg_attr(not(windows), allow(dead_code))]
 mod profile;
@@ -62,6 +65,10 @@ struct Args {
     #[argh(switch, short = 'p')]
     print: bool,
 
+    /// language of the window, en or pt; by default that of the system
+    #[argh(option, short = 'l')]
+    lang: Option<i18n::Language>,
+
     /// print the version and exit
     #[argh(switch, short = 'v')]
     version: bool,
@@ -83,6 +90,8 @@ fn main() -> anyhow::Result<()> {
 
     init_logger(args.debug)?;
 
+    let texts = args.lang.unwrap_or_else(i18n::Language::of_system).texts();
+
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
 
     let auth_client = auth::Client::new();
@@ -95,7 +104,7 @@ fn main() -> anyhow::Result<()> {
 
     // Kept alive for as long as the window: dropping it would tear down the
     // native menus it installed.
-    let _menu_bar = build_menu_bar(&window)?;
+    let _menu_bar = build_menu_bar(&window, &texts.menu)?;
 
     // Only WebView2 writes to disk in a private session. If the folder cannot be
     // created it falls back to its default one.
@@ -163,19 +172,19 @@ fn main() -> anyhow::Result<()> {
                 if let Some(client) = auth_client.take() {
                     spawn_token_exchange(client, event_proxy.clone(), url, print_tokens);
                 }
-                view::progress()
+                view::progress(texts)
             }
 
             Event::UserEvent(UserEvent::Tokens(tokens)) => {
                 if print_tokens {
                     println!("{tokens}");
                 }
-                view::tokens(&tokens)
+                view::tokens(texts, &tokens)
             }
 
             Event::UserEvent(UserEvent::Failure(error)) => {
                 log::error!("{error}");
-                view::error(&error)
+                view::error(texts, &error)
             }
 
             Event::UserEvent(UserEvent::LoginCanceled) => {
@@ -195,7 +204,7 @@ fn main() -> anyhow::Result<()> {
             }
 
             Event::UserEvent(UserEvent::PageShown(uri)) => {
-                window.set_title(&window_title(&uri));
+                window.set_title(&window_title(texts, &uri));
                 return;
             }
 
@@ -271,7 +280,7 @@ fn init_logger(debug: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
+fn build_menu_bar(window: &Window, texts: &MenuTexts) -> anyhow::Result<Menu> {
     let menu_bar = Menu::new();
 
     #[cfg(target_os = "macos")]
@@ -279,39 +288,47 @@ fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
         "App",
         true,
         &[
-            &PredefinedMenuItem::about(None, None),
+            &PredefinedMenuItem::about(texts.about, None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(None),
-            &PredefinedMenuItem::hide_others(None),
-            &PredefinedMenuItem::show_all(None),
+            &PredefinedMenuItem::hide(texts.hide),
+            &PredefinedMenuItem::hide_others(texts.hide_others),
+            &PredefinedMenuItem::show_all(texts.show_all),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::quit(None),
+            &PredefinedMenuItem::quit(texts.quit),
         ],
     )?;
 
     let edit_menu = Submenu::with_items(
-        "&Edit",
+        texts.edit,
         true,
         &[
             #[cfg(target_os = "macos")]
-            &PredefinedMenuItem::undo(None),
+            &PredefinedMenuItem::undo(texts.undo),
             #[cfg(target_os = "macos")]
-            &PredefinedMenuItem::redo(None),
+            &PredefinedMenuItem::redo(texts.redo),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::cut(None),
-            &PredefinedMenuItem::copy(None),
-            &PredefinedMenuItem::paste(None),
-            &PredefinedMenuItem::select_all(None),
+            &PredefinedMenuItem::cut(texts.cut),
+            &PredefinedMenuItem::copy(texts.copy),
+            &PredefinedMenuItem::paste(texts.paste),
+            &PredefinedMenuItem::select_all(texts.select_all),
         ],
     )?;
 
     // The predicates mirror muda's platform support: `fullscreen` exists on
     // macOS only, `minimize` everywhere but the GTK backend.
     #[cfg(target_os = "macos")]
-    let view_menu = Submenu::with_items("&View", true, &[&PredefinedMenuItem::fullscreen(None)])?;
+    let view_menu = Submenu::with_items(
+        texts.view,
+        true,
+        &[&PredefinedMenuItem::fullscreen(texts.fullscreen)],
+    )?;
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
-    let window_menu = Submenu::with_items("&Window", true, &[&PredefinedMenuItem::minimize(None)])?;
+    let window_menu = Submenu::with_items(
+        texts.window,
+        true,
+        &[&PredefinedMenuItem::minimize(texts.minimize)],
+    )?;
 
     menu_bar.append_items(&[
         #[cfg(target_os = "macos")]
@@ -443,12 +460,12 @@ fn loggable(url: &Url) -> String {
 /// The window has no address bar, so the title says whose page is asking for the
 /// password. The warning comes before the domain: a long title is cut off at the
 /// end, and `auth.tesla.com.example.org` must not end up looking like Tesla's.
-fn window_title(uri: &str) -> String {
+fn window_title(texts: &Texts, uri: &str) -> String {
     let url = Url::parse(uri).ok();
 
     match url.as_ref().and_then(Url::host_str) {
         Some(host) if is_tesla_host(host) => format!("{host} — {APP_NAME}"),
-        Some(host) => format!("⚠ Not a Tesla page: {host} — {APP_NAME}"),
+        Some(host) => format!("⚠ {}: {host} — {APP_NAME}", texts.not_tesla),
         // Our own pages.
         None => APP_NAME.to_string(),
     }
@@ -515,16 +532,22 @@ mod tests {
     #[test]
     fn title_names_the_page_that_is_shown() {
         assert_eq!(
-            window_title("https://auth.tesla.com/oauth2/v3/authorize?state=abc"),
+            window_title(
+                &i18n::ENGLISH,
+                "https://auth.tesla.com/oauth2/v3/authorize?state=abc"
+            ),
             "auth.tesla.com — Tesla Auth"
         );
         assert_eq!(
-            window_title("https://auth.tesla.cn/oauth2/v3/authorize"),
+            window_title(&i18n::ENGLISH, "https://auth.tesla.cn/oauth2/v3/authorize"),
             "auth.tesla.cn — Tesla Auth"
         );
-        assert_eq!(window_title("about:blank"), "Tesla Auth");
-        assert_eq!(window_title("data:text/html;base64,c2VjcmV0"), "Tesla Auth");
-        assert_eq!(window_title(""), "Tesla Auth");
+        assert_eq!(window_title(&i18n::ENGLISH, "about:blank"), "Tesla Auth");
+        assert_eq!(
+            window_title(&i18n::ENGLISH, "data:text/html;base64,c2VjcmV0"),
+            "Tesla Auth"
+        );
+        assert_eq!(window_title(&i18n::ENGLISH, ""), "Tesla Auth");
     }
 
     #[test]
@@ -539,10 +562,18 @@ mod tests {
             "https://auth.t\u{435}sla.com/",
         ] {
             assert!(
-                window_title(uri).starts_with("⚠ Not a Tesla page: "),
+                window_title(&i18n::ENGLISH, uri).starts_with("⚠ Not a Tesla page: "),
                 "{uri}"
             );
         }
+    }
+
+    #[test]
+    fn title_follows_the_language() {
+        assert_eq!(
+            window_title(&i18n::PORTUGUESE, "https://example.com/"),
+            "⚠ Esta página não é da Tesla: example.com — Tesla Auth"
+        );
     }
 
     #[test]
