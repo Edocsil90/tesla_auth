@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
 - Show the domain of the current page in the window title, with a warning when it is not Tesla's
 - Hide the tokens until **Show** is clicked; **Copy** works without showing them
 - Request the tokens over HTTP/2: since June 2026 Tesla's Owner API is reported to reject access tokens issued over HTTP/1.1 with `403 forbidden`
