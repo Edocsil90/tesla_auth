@@ -4,6 +4,7 @@
 
 - Show the domain of the current page in the window title, with a warning when it is not Tesla's
 - Hide the tokens until **Show** is clicked; **Copy** works without showing them
+- Windows: private sessions no longer leave a `tesla_auth.exe.WebView2` folder next to the executable; their browser files go to a temporary folder that is deleted on exit. A folder left by an earlier version can be deleted
 
 ## [0.16.4] - 2026-12-27
 

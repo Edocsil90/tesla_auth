@@ -23,6 +23,9 @@ use wry::{PageLoadEvent, PermissionKind, PermissionResponse, WebView, WebViewBui
 
 mod auth;
 mod htime;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod profile;
 mod view;
 
 const APP_NAME: &str = "Tesla Auth";
@@ -94,9 +97,31 @@ fn main() -> anyhow::Result<()> {
     // native menus it installed.
     let _menu_bar = build_menu_bar(&window)?;
 
+    // Only WebView2 writes to disk in a private session. If the folder cannot be
+    // created it falls back to its default one.
+    #[cfg(windows)]
+    let mut private_profile = if args.keep_session {
+        None
+    } else {
+        profile::PrivateProfile::new()
+            .inspect_err(|e| log::warn!("Failed to create a private browser folder: {e}"))
+            .ok()
+    };
+    #[cfg(windows)]
+    let mut web_context = wry::WebContext::new(
+        private_profile
+            .as_ref()
+            .map(profile::PrivateProfile::data_directory),
+    );
+    #[cfg(windows)]
+    let builder = WebViewBuilder::new_with_web_context(&mut web_context);
+    #[cfg(not(windows))]
+    let builder = WebViewBuilder::new();
+
     let nav_proxy = event_loop.create_proxy();
     let page_proxy = event_loop.create_proxy();
     let webview = build_webview(
+        builder,
         &window,
         args.debug,
         !args.keep_session,
@@ -113,6 +138,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     webview.load_url(auth_client.authorize_url().as_str())?;
+
+    // Dropped when the app closes, which makes the browser let go of its files.
+    let mut webview = Some(webview);
 
     // Taken by the first callback: `authenticate` consumes the client.
     let mut auth_client = Some(auth_client);
@@ -156,6 +184,16 @@ fn main() -> anyhow::Result<()> {
                 return;
             }
 
+            Event::LoopDestroyed => {
+                window.set_visible(false);
+                webview.take();
+                #[cfg(windows)]
+                if let Some(profile) = private_profile.take() {
+                    profile.remove();
+                }
+                return;
+            }
+
             Event::UserEvent(UserEvent::PageShown(uri)) => {
                 window.set_title(&window_title(&uri));
                 return;
@@ -164,7 +202,9 @@ fn main() -> anyhow::Result<()> {
             _ => return,
         };
 
-        if let Err(e) = webview.load_html(&page) {
+        if let Some(webview) = &webview
+            && let Err(e) = webview.load_html(&page)
+        {
             log::error!("Failed to render page: {e}");
         }
     });
@@ -300,6 +340,7 @@ fn build_menu_bar(window: &Window) -> anyhow::Result<Menu> {
 }
 
 fn build_webview(
+    builder: WebViewBuilder,
     window: &Window,
     devtools: bool,
     incognito: bool,
@@ -308,7 +349,7 @@ fn build_webview(
 ) -> anyhow::Result<WebView> {
     // Incognito keeps Tesla's session cookies off the disk: nobody who later uses
     // this machine can reopen the app and land in an already signed-in session.
-    let builder = WebViewBuilder::new()
+    let builder = builder
         .with_navigation_handler(navigation_handler)
         // `Started` means committed on every platform: the page has replaced the
         // previous one. A navigation that is merely pending is not reported, so
