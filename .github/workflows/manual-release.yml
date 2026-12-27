@@ -1,0 +1,57 @@
+# Lets a version tag be created from the "Draft a new release" page on GitHub.
+#
+# That page always publishes a release along with the tag. It has no files, so
+# the README's download links break, and release.yml cannot publish its own
+# release over it. This takes the manual one out of the way, tag untouched,
+# while release.yml is still building.
+#
+# The release that release.yml publishes does not start this workflow: GitHub
+# ignores events caused by GITHUB_TOKEN.
+name: Manual release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  make-way:
+    name: Make way for the built release
+    # The same tags release.yml builds: `v1.2.3`, not `nightly`.
+    if: contains(github.event.release.tag_name, '.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: repos/${{ github.repository }}/releases/${{ github.event.release.id }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Remove the release if it is empty, otherwise turn it into a draft
+        shell: bash
+        run: |
+          if [[ ! "$TAG" =~ [0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "$TAG is not a version; release.yml does not build it."
+            exit 0
+          fi
+
+          release=$(gh api "$RELEASE")
+
+          if [[ $(jq '.assets | length' <<< "$release") != 0 ]]; then
+            echo "::error::$TAG was published by hand with files. Remove them or release.yml cannot publish its own."
+            exit 1
+          fi
+
+          if [[ $(jq '.immutable' <<< "$release") == true ]]; then
+            echo "::error::$TAG is immutable, so its files can no longer be added. Release a new version by pushing a tag."
+            exit 1
+          fi
+
+          if [[ -z $(jq -r '.body // ""' <<< "$release") ]]; then
+            gh api --method DELETE "$RELEASE"
+            echo "Removed the empty release; release.yml publishes $TAG when its builds are done." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh api --method PATCH "$RELEASE" -F draft=true --silent
+            echo "Turned the release into a draft to keep its notes; release.yml publishes $TAG with the notes from CHANGELOG.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
