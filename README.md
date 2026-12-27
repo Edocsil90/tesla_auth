@@ -127,4 +127,7 @@ cargo install --path . --locked
 ```
 
 ## License
+
+MIT
+
 > Fork of [adriankumpf/tesla_auth](https://github.com/adriankumpf/tesla_auth) with security updates and privacy hardening — see [CHANGELOG](CHANGELOG.md) and [LEIA-ME-PT.md](LEIA-ME-PT.md).
