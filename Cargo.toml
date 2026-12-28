@@ -16,7 +16,7 @@ license = "MIT"
 anyhow = "1.0.104"
 argh = "0.1.19"
 log = "0.4.35"
-muda = "0.21.2"
+muda = "0.22.3"
 oauth2 = { version = "5.0.0", features = ["reqwest-blocking"] }
 # The one oauth2 uses, which leaves out HTTP/2. Tesla's Owner API is reported to
 # reject access tokens that were issued over HTTP/1.1.
@@ -25,8 +25,8 @@ simple_logger = { version = "5.2.0", default-features = false, features = [
   "stderr",
 ] }
 sys-locale = "0.3.2"
-tao = { version = "0.37.2", default-features = false, features = ["rwh_06"] }
-wry = { version = "0.57.3", features = ["devtools"] }
+tao = { version = "0.38.0", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58.2", features = ["devtools"] }
 
 [build-dependencies]
 static_vcruntime = "3.0.0"

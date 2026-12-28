@@ -33,4 +33,4 @@ Esta versão parte do projeto original de Adrian Kumpf (licença MIT) e acrescen
 
 ## Avisos que ficam (não corrigíveis aqui)
 
-- `glib 0.18.5` (RUSTSEC-2024-0429, *unsound*) e `proc-macro-error` (*unmaintained*): só existem na versão para **Linux**, vêm da pilha GTK3 usada por `tao`/`wry` e só desaparecem quando esses projetos mudarem para GTK4. Não afetam o Windows nem o macOS.
+- `chrono` (RUSTSEC-2026-0543, *unmaintained*): vem da biblioteca `oauth2`, que só o usa em funções que esta aplicação não chama. É um aviso de falta de manutenção, não uma falha, e só desaparece quando a `oauth2` o substituir.

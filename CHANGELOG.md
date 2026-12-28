@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Linux: update the GTK libraries, fixing RUSTSEC-2024-0429 in `glib` (the affected code was not used) and dropping the unmaintained `proc-macro-error`; replace the yanked `field-offset` 0.3.7
+- Update `tao`, `wry` and `muda`
+
 ## [0.17.0] - 2026-12-27
 
 - Show the domain of the current page in the window title, with a warning when it is not Tesla's
